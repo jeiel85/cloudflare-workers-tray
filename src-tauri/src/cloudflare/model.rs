@@ -43,9 +43,18 @@ struct CfMessage {
 struct Envelope<T> {
     #[serde(default)]
     success: bool,
-    #[serde(default)]
+    // 일부 엔드포인트(`workers/domains` 등)는 성공 시 `"errors": null`을 보낸다.
+    #[serde(default, deserialize_with = "null_as_default")]
     errors: Vec<CfMessage>,
     result: Option<T>,
+}
+
+fn null_as_default<'de, D, T>(d: D) -> Result<T, D::Error>
+where
+    D: serde::Deserializer<'de>,
+    T: Default + Deserialize<'de>,
+{
+    Option::<T>::deserialize(d).map(Option::unwrap_or_default)
 }
 
 fn snippet(body: &str) -> String {
@@ -521,6 +530,15 @@ mod tests {
             err,
             ApiError::Api { status: 502, message: "<html>Bad gateway</html>".into() }
         );
+    }
+
+    #[test]
+    fn envelope_null_errors_on_success() {
+        // 실제 `GET /accounts/{id}/workers/domains` 응답(커스텀 도메인 없음)의 형태.
+        let body = r#"{"result":[],"success":true,"errors":null,"messages":null,
+            "result_info":{"page":1,"per_page":0,"count":0,"total_count":0}}"#;
+        let r: Vec<CustomDomain> = parse_envelope(200, body).unwrap();
+        assert!(r.is_empty());
     }
 
     #[test]
