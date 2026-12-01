@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Cloudflare Workers</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <img src="logo.png" alt="" width="28" height="28" />
+      <div>
+        <h1>Workers</h1>
+        <p id="account" class="muted small"></p>
+      </div>
+    </div>
+    <div class="top-status">
+      <span id="health" class="pill">…</span>
+      <span id="fetched" class="muted small"></span>
+    </div>
+    <div class="top-actions">
+      <button id="open-dash" class="ghost" title="Cloudflare 대시보드 열기">대시보드 ↗</button>
+      <button id="refresh" class="primary" title="지금 새로고침">
+        <svg class="spin-icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.34-5.66M20 4v5h-5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span>새로고침</span>
+      </button>
+      <button id="open-settings" class="icon" title="설정" aria-label="설정">
+        <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Z" fill="none" stroke="currentColor" stroke-width="2"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1 1.55V21a2 2 0 1 1-4 0v-.09a1.7 1.7 0 0 0-1.1-1.55 1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.7 1.7 0 0 0 .34-1.87 1.7 1.7 0 0 0-1.55-1H3a2 2 0 1 1 0-4h.09a1.7 1.7 0 0 0 1.55-1.1 1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.7 1.7 0 0 0 1.87.34H9a1.7 1.7 0 0 0 1-1.55V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1 1.55 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.7 1.7 0 0 0-.34 1.87V9a1.7 1.7 0 0 0 1.55 1H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.55 1Z" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <main>
+    <section id="problems" class="problems" hidden></section>
+
+    <section class="kpis">
+      <article class="kpi">
+        <h2>요청 · 24시간</h2>
+        <p id="kpi-requests" class="kpi-value">–</p>
+        <p id="kpi-requests-sub" class="muted small"></p>
+      </article>
+      <article class="kpi">
+        <h2>오류율</h2>
+        <p id="kpi-errors" class="kpi-value">–</p>
+        <p id="kpi-errors-sub" class="muted small"></p>
+      </article>
+      <article class="kpi">
+        <h2>오늘 요청 <span class="muted">(UTC)</span></h2>
+        <p id="kpi-today" class="kpi-value">–</p>
+        <div class="meter" id="kpi-today-meter" hidden><span></span></div>
+        <p id="kpi-today-sub" class="muted small"></p>
+      </article>
+      <article class="kpi">
+        <h2>Workers</h2>
+        <p id="kpi-workers" class="kpi-value">–</p>
+        <p id="kpi-workers-sub" class="muted small"></p>
+      </article>
+    </section>
+
+    <section class="card chart-card">
+      <div class="card-head">
+        <h2>시간대별 요청</h2>
+        <div class="legend small">
+          <span><i class="dot req"></i>요청</span>
+          <span><i class="dot err"></i>오류</span>
+        </div>
+      </div>
+      <div id="chart" class="chart"></div>
+      <div id="chart-axis" class="chart-axis small muted"></div>
+    </section>
+
+    <section class="card">
+      <div class="card-head">
+        <h2>스크립트</h2>
+        <span id="workers-count" class="muted small"></span>
+      </div>
+      <div id="workers" class="workers"></div>
+      <p id="workers-empty" class="empty muted" hidden></p>
+    </section>
+
+    <section class="card">
+      <div class="card-head">
+        <h2>KV 네임스페이스</h2>
+        <span id="kv-count" class="muted small"></span>
+      </div>
+      <div id="kv" class="chips"></div>
+    </section>
+  </main>
+
+  <div id="scrim" class="scrim" hidden></div>
+  <aside id="settings" class="drawer" aria-hidden="true">
+    <div class="drawer-head">
+      <h2>설정</h2>
+      <button id="close-settings" class="icon" aria-label="닫기">✕</button>
+    </div>
+
+    <form id="token-form" class="group" autocomplete="off">
+      <h3>API 토큰</h3>
+      <p id="token-state" class="small"></p>
+      <input id="token" type="password" placeholder="새 토큰 붙여넣기" spellcheck="false" />
+      <div class="row">
+        <button type="submit" class="primary">토큰 저장</button>
+        <button type="button" id="delete-token" class="ghost danger">삭제</button>
+      </div>
+      <details class="help small">
+        <summary>토큰 만드는 법</summary>
+        <ol>
+          <li>Cloudflare 대시보드 › 내 프로필 › API 토큰 › <b>토큰 생성</b> › 사용자 지정 토큰</li>
+          <li>권한: <b>계정 › Workers 스크립트 › 읽기</b>, <b>계정 › 계정 분석 › 읽기</b></li>
+          <li>선택: <b>계정 › Workers KV 저장소 › 읽기</b>(KV 목록 표시)</li>
+          <li>계정 리소스: 이 계정만 포함 → 토큰 생성 후 값을 위에 붙여넣기</li>
+        </ol>
+        <button type="button" id="open-token-page" class="ghost">토큰 페이지 열기 ↗</button>
+        <p class="muted">토큰은 Windows 자격 증명 관리자에만 저장되고 화면에 다시 표시되지 않습니다.</p>
+      </details>
+    </form>
+
+    <form id="settings-form" class="group">
+      <h3>조회</h3>
+      <label>계정 ID
+        <input id="account-id" placeholder="비워 두면 자동 확인" spellcheck="false" />
+      </label>
+      <div class="grid2">
+        <label>새로고침 주기(분)
+          <input id="refresh-minutes" type="number" min="1" max="1440" step="1" required />
+        </label>
+        <label>경고 오류율(%)
+          <input id="threshold" type="number" min="0.1" max="100" step="0.1" required />
+        </label>
+      </div>
+      <label>일일 요청 한도 <span class="muted">(0 = 표시 안 함, 무료 플랜 100,000)</span>
+        <input id="daily-limit" type="number" min="0" step="1000" required />
+      </label>
+      <button type="submit" class="primary">설정 저장</button>
+    </form>
+
+    <div class="group">
+      <h3>시작</h3>
+      <label class="switch">
+        <input id="autostart" type="checkbox" />
+        <span>Windows 시작 시 자동 실행</span>
+      </label>
+    </div>
+
+    <p id="settings-msg" class="small" role="status"></p>
+  </aside>
+
+  <div id="toast" class="toast" hidden></div>
+  <script src="main.js"></script>
+</body>
+</html>
