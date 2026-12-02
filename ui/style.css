@@ -37,6 +37,8 @@
 }
 
 * { box-sizing: border-box; }
+/* display를 지정한 요소(.problems 등)에서도 hidden 속성이 항상 이기게 한다. */
+[hidden] { display: none !important; }
 
 html, body { margin: 0; }
 
