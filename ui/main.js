@@ -375,12 +375,15 @@ function openSettings() {
   $("settings").classList.add("open");
   $("settings").setAttribute("aria-hidden", "false");
   $("scrim").hidden = false;
+  // 설정이 열려 있는 동안 뒤쪽 대시보드는 스크롤되지 않게 한다.
+  document.documentElement.classList.add("drawer-open");
   loadSettings();
 }
 function closeSettings() {
   $("settings").classList.remove("open");
   $("settings").setAttribute("aria-hidden", "true");
   $("scrim").hidden = true;
+  document.documentElement.classList.remove("drawer-open");
 }
 
 function settingsMsg(text, kind = "") {

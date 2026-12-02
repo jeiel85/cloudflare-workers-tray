@@ -41,6 +41,9 @@
 [hidden] { display: none !important; }
 
 html, body { margin: 0; }
+/* 설정을 열어 바깥 스크롤을 잠가도 스크롤바 자리가 남아 레이아웃이 밀리지 않게 한다. */
+html { scrollbar-gutter: stable; }
+html.drawer-open { overflow: hidden; }
 
 body {
   background: var(--bg);
@@ -279,6 +282,7 @@ main {
   z-index: 11;
   padding: 16px 20px 24px;
   overflow-y: auto;
+  overscroll-behavior: contain;
   transform: translateX(105%);
   transition: transform .22s ease;
   display: flex;
