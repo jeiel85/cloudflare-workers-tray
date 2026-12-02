@@ -2,6 +2,7 @@
 name = "cloudflare-workers-tray"
 version = "0.1.0"
 description = "Windows tray app that shows Cloudflare Workers status"
+license = "MIT"
 edition = "2021"
 publish = false
 
