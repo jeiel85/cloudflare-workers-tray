@@ -98,14 +98,26 @@ pub fn load_token() -> Result<Option<String>, String> {
     }
 }
 
-pub fn store_token(token: &str) -> Result<(), String> {
+/// 토큰이 HTTP `Authorization` 헤더에 그대로 실을 수 있는 형태인지 확인한다.
+/// Cloudflare API 토큰은 보이는 ASCII 문자로만 이뤄진다. 웹 페이지에서 복사할 때 섞여 드는
+/// 폭 없는 공백(U+200B)·BOM(U+FEFF)·한글 같은 문자는 `trim`으로 걸러지지 않고, 그대로 저장하면
+/// 모든 요청이 "네트워크 오류: builder error"로 실패해 원인을 알 수 없게 된다.
+/// 오류 문구에는 토큰 값을 넣지 않는다.
+pub fn check_token(token: &str) -> Result<&str, String> {
     let token = token.trim();
     if token.is_empty() {
         return Err("토큰이 비어 있습니다".into());
     }
-    if token.chars().any(|c| c.is_whitespace() || c.is_control()) {
-        return Err("토큰에 공백이나 제어 문자가 들어 있습니다".into());
+    if !token.chars().all(|c| c.is_ascii_graphic()) {
+        return Err("토큰에 공백·제어 문자나 영문·숫자·기호가 아닌 문자(보이지 않는 문자 포함)가 들어 있습니다. \
+                    Cloudflare에서 토큰을 다시 복사해 붙여넣으세요"
+            .into());
     }
+    Ok(token)
+}
+
+pub fn store_token(token: &str) -> Result<(), String> {
+    let token = check_token(token)?;
     entry()?
         .set_password(token)
         .map_err(|e| format!("자격 증명 관리자에 저장하지 못했습니다: {e}"))
@@ -138,6 +150,21 @@ mod tests {
         assert!(Settings { refresh_minutes: 0, ..ok.clone() }.validate().is_err());
         assert!(Settings { error_rate_threshold_pct: 0.0, ..ok.clone() }.validate().is_err());
         assert!(Settings { error_rate_threshold_pct: f64::NAN, ..ok }.validate().is_err());
+    }
+
+    #[test]
+    fn token_format_check() {
+        // 실제 토큰이 아닌 테스트용 문자열.
+        let sample = "test_Token-0123456789abcdefABCDEF";
+        assert_eq!(check_token(&format!("  {sample}\n")), Ok(sample));
+        assert!(check_token("   ").is_err());
+        assert!(check_token("abc def").is_err(), "중간 공백");
+        assert!(check_token("abc\u{7}def").is_err(), "제어 문자");
+        assert!(check_token("\u{FEFF}abcdef").is_err(), "앞에 붙은 BOM은 trim으로 지워지지 않는다");
+        assert!(check_token("abc\u{200B}def").is_err(), "폭 없는 공백");
+        assert!(check_token("토큰abc").is_err(), "한글");
+        let err = check_token("secretvalue\u{200B}").unwrap_err();
+        assert!(!err.contains("secretvalue"), "오류 문구에 토큰 값을 싣지 않는다");
     }
 
     #[test]

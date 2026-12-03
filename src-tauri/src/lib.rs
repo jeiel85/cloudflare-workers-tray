@@ -62,7 +62,18 @@ fn publish(app: &AppHandle, snapshot: Snapshot) {
 async fn prepare(app: &AppHandle, settings: &Settings) -> Result<(Client, String), Snapshot> {
     let lim = limits(settings);
     let token = match settings::load_token() {
-        Ok(Some(t)) => t,
+        // 이전 버전이 검사 없이 저장한 토큰도 여기서 걸러, 요청마다 원인 모를 오류가 나지 않게 한다.
+        Ok(Some(t)) => match settings::check_token(&t) {
+            Ok(valid) => valid.to_string(),
+            Err(e) => {
+                return Err(Snapshot::message(
+                    Health::Error,
+                    format!("저장된 API 토큰을 쓸 수 없습니다 — {e}"),
+                    lim,
+                    &settings.account_id,
+                ))
+            }
+        },
         Ok(None) => {
             return Err(Snapshot::message(
                 Health::Unconfigured,

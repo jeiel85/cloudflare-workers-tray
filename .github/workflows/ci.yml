@@ -1,0 +1,33 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test-and-build:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: src-tauri
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      # 순수 로직(응답 파싱·집계·설정 검증·아이콘) 단위 테스트. 실제 Cloudflare API는 호출하지 않는다.
+      - name: cargo test
+        run: cargo test --locked
+      # 배포하는 것과 같은 release 프로필(no-bundle exe)이 빌드되는지 확인한다. 산출물은 올리지 않는다.
+      - name: cargo build --release
+        run: cargo build --release --locked
