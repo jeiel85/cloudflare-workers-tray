@@ -451,6 +451,11 @@ pub fn parse_analytics(status: u16, body: &str) -> Result<Analytics, ApiError> {
     if auth_status {
         return Err(ApiError::Auth { status, message: snippet(body) });
     }
+    // 429(요청 한도)·5xx가 GraphQL `errors` 없이 JSON으로 오면, 아래의 "데이터가 비어 있음"으로
+    // 떨어져 계정 ID·권한 문제로 잘못 안내하게 된다. HTTP 상태를 그대로 알린다.
+    if !(200..300).contains(&status) {
+        return Err(ApiError::Api { status, message: snippet(body) });
+    }
     let account = resp
         .data
         .and_then(|d| d.viewer)
@@ -637,6 +642,17 @@ mod tests {
     fn analytics_empty_accounts_is_error() {
         let body = r#"{"data":{"viewer":{"accounts":[]}},"errors":null}"#;
         assert!(matches!(parse_analytics(200, body).unwrap_err(), ApiError::GraphQl(_)));
+    }
+
+    #[test]
+    fn analytics_http_error_with_json_but_no_graphql_errors() {
+        let body = r#"{"success":false,"errors":[],"messages":[],"result":null}"#;
+        assert_eq!(
+            parse_analytics(429, body).unwrap_err(),
+            ApiError::Api { status: 429, message: body.into() }
+        );
+        let err = parse_analytics(503, r#"{"data":null}"#).unwrap_err();
+        assert!(matches!(err, ApiError::Api { status: 503, .. }), "{err:?}");
     }
 
     #[test]
